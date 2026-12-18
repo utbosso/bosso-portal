@@ -396,6 +396,52 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, ...(activation || {}) })
   }
 
+  if (action === 'delete_term') {
+    const termId = typeof body?.termId === 'string' ? body.termId : ''
+    if (!termId) return NextResponse.json({ error: 'Term not found.' }, { status: 404 })
+
+    const { data: term, error: termError } = await admin
+      .from('academic_terms')
+      .select('id, name, status')
+      .eq('id', termId)
+      .maybeSingle()
+    if (termError) return NextResponse.json({ error: termError.message }, { status: 500 })
+    if (!term) return NextResponse.json({ error: 'Term not found.' }, { status: 404 })
+    if (term.status !== 'draft') {
+      return NextResponse.json(
+        { error: 'Only a draft term that has never been activated can be deleted.' },
+        { status: 409 }
+      )
+    }
+
+    const [memberships, claims, paymentTerms] = await Promise.all([
+      admin.from('member_term_memberships').select('id', { count: 'exact', head: true }).eq('term_id', termId),
+      admin.from('position_code_claims').select('id', { count: 'exact', head: true }).eq('term_id', termId),
+      admin.from('dues_payment_terms').select('payment_id', { count: 'exact', head: true }).eq('term_id', termId),
+    ])
+    const blockingCount = (memberships.count || 0) + (claims.count || 0) + (paymentTerms.count || 0)
+    if (blockingCount > 0) {
+      return NextResponse.json(
+        {
+          error: `Can't delete "${term.name}": it already has ${memberships.count || 0} membership row(s), ${claims.count || 0} position-code claim(s), and ${paymentTerms.count || 0} dues-payment record(s) tied to it. Deleting it would erase real members' paid-dues coverage. Edit its name/dates instead, or resolve those records first.`,
+        },
+        { status: 409 }
+      )
+    }
+
+    await Promise.all([
+      admin.from('term_point_rules').delete().eq('term_id', termId),
+      admin.from('term_member_groups').delete().eq('term_id', termId),
+      admin.from('position_codes').delete().eq('term_id', termId),
+      admin.from('dues_prices').delete().eq('term_id', termId),
+    ])
+
+    const { error: deleteError } = await admin.from('academic_terms').delete().eq('id', termId)
+    if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 500 })
+
+    return NextResponse.json({ success: true })
+  }
+
   if (action === 'record_dues') {
     const userId = typeof body?.userId === 'string' ? body.userId : ''
     const termIds = Array.isArray(body?.termIds) ? body.termIds.filter((id: unknown) => typeof id === 'string') : []

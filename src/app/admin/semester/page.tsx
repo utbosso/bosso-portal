@@ -377,6 +377,14 @@ export default function SemesterSetupPage() {
     await postAction({ action: 'activate_term', termId: term.id }, `activate-${term.id}`)
   }
 
+  const deleteTerm = async (term: AcademicTerm) => {
+    const confirmed = window.confirm(
+      `Delete ${term.name}? This only works for a draft term that's never been activated and has no members, claims, or dues payments tied to it yet. This can't be undone.`
+    )
+    if (!confirmed) return
+    await postAction({ action: 'delete_term', termId: term.id }, `delete-${term.id}`)
+  }
+
   const updatePointRules = async (status: 'draft' | 'published') => {
     if (!ruleTermId) return
     if (
@@ -636,7 +644,7 @@ export default function SemesterSetupPage() {
 
       <section className="portal-panel">
         <div className="portal-panel-header"><div><span className="portal-eyebrow">Step 4</span><h2>Activate and archive</h2><p>This is the only rollover step. It preserves accounts and history while opening a fresh semester view.</p></div><Archive className="h-5 w-5 text-muted-foreground" /></div>
-        <div className="space-y-3">{upcomingTerms.length === 0 ? <p className="text-sm text-muted-foreground">Save an upcoming term first.</p> : upcomingTerms.map((term) => <div key={term.id} className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold">{term.name}</p><p className="mt-1 text-sm text-muted-foreground">{new Date(term.starts_on).toLocaleDateString()} – {new Date(term.ends_on).toLocaleDateString()} · point rules {term.points_rules_status}</p></div><button disabled={saving === `activate-${term.id}`} onClick={() => void activateTerm(term)} className="portal-button">{saving === `activate-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Activate term</button></div>)}</div>
+        <div className="space-y-3">{upcomingTerms.length === 0 ? <p className="text-sm text-muted-foreground">Save an upcoming term first.</p> : upcomingTerms.map((term) => <div key={term.id} className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold">{term.name}</p><p className="mt-1 text-sm text-muted-foreground">{new Date(term.starts_on).toLocaleDateString()} – {new Date(term.ends_on).toLocaleDateString()} · point rules {term.points_rules_status}</p></div><div className="flex gap-2"><button disabled={saving === `delete-${term.id}`} onClick={() => void deleteTerm(term)} className="portal-button-secondary text-destructive" title="Only works if this term has no members, claims, or dues payments yet">{saving === `delete-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete</button><button disabled={saving === `activate-${term.id}`} onClick={() => void activateTerm(term)} className="portal-button">{saving === `activate-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Activate term</button></div></div>)}</div>
       </section>
 
       <section className="rounded-xl border border-border bg-[#221f1c] p-6 text-white"><div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 h-5 w-5 text-orange-300" /><div><h2 className="font-semibold">Rollover safety rules</h2><p className="mt-2 max-w-4xl text-sm leading-6 text-stone-300">Never delete auth users or profiles. Archive semester content, create a new membership row, keep dues coverage linked to every paid term, and let the canonical ledger scope points by term. Every activation writes an audit record for the next technical director.</p></div></div></section>
