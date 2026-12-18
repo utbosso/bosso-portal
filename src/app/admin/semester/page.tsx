@@ -377,6 +377,33 @@ export default function SemesterSetupPage() {
     await postAction({ action: 'activate_term', termId: term.id }, `activate-${term.id}`)
   }
 
+  const startEditingTerm = (term: AcademicTerm) => {
+    const nextMinimums = emptyRoleMinimums()
+    for (const position of POSITION_OPTIONS) {
+      const total = data.rules
+        .filter((item) => item.term_id === term.id && item.position_role === position.value)
+        .reduce((sum, item) => sum + Number(item.minimum_points || 0), 0)
+      nextMinimums[position.value] = total
+    }
+    setMinimums(nextMinimums)
+    let renewalOpensAt = ''
+    if (term.renewal_opens_at) {
+      const date = new Date(term.renewal_opens_at)
+      const pad = (value: number) => String(value).padStart(2, '0')
+      renewalOpensAt = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+    }
+    setTermForm({
+      name: term.name,
+      slug: term.slug,
+      academicYear: term.academic_year,
+      semester: term.semester,
+      startsOn: term.starts_on,
+      endsOn: term.ends_on,
+      renewalOpensAt,
+    })
+    document.getElementById('prepare-term-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   const deleteTerm = async (term: AcademicTerm) => {
     const confirmed = window.confirm(
       `Delete ${term.name}? This only works for a draft term that's never been activated and has no members, claims, or dues payments tied to it yet. This can't be undone.`
@@ -551,8 +578,8 @@ export default function SemesterSetupPage() {
         </>}
       </section>
 
-      <section className="portal-panel">
-        <div className="portal-panel-header"><div><span className="portal-eyebrow">Step 1</span><h2>Prepare the next term</h2><p>Save dates, draft point minimums, and a fresh code for every position.</p></div><CalendarRange className="h-5 w-5 text-muted-foreground" /></div>
+      <section id="prepare-term-section" className="portal-panel">
+        <div className="portal-panel-header"><div><span className="portal-eyebrow">Step 1</span><h2>Prepare the next term</h2><p>Save dates, draft point minimums, and a fresh code for every position. Editing a term you already created loads its current details here - saving it again reissues every position code for it, so only do that if those codes haven't been shared yet, or you're fine replacing them.</p></div><CalendarRange className="h-5 w-5 text-muted-foreground" /></div>
         <form onSubmit={saveTerm}>
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
             <label><span className="portal-label">Term name</span><input className="portal-input w-full" value={termForm.name} onChange={(event) => setTermForm({ ...termForm, name: event.target.value })} required /></label>
@@ -644,7 +671,7 @@ export default function SemesterSetupPage() {
 
       <section className="portal-panel">
         <div className="portal-panel-header"><div><span className="portal-eyebrow">Step 4</span><h2>Activate and archive</h2><p>This is the only rollover step. It preserves accounts and history while opening a fresh semester view.</p></div><Archive className="h-5 w-5 text-muted-foreground" /></div>
-        <div className="space-y-3">{upcomingTerms.length === 0 ? <p className="text-sm text-muted-foreground">Save an upcoming term first.</p> : upcomingTerms.map((term) => <div key={term.id} className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold">{term.name}</p><p className="mt-1 text-sm text-muted-foreground">{new Date(term.starts_on).toLocaleDateString()} – {new Date(term.ends_on).toLocaleDateString()} · point rules {term.points_rules_status}</p></div><div className="flex gap-2"><button disabled={saving === `delete-${term.id}`} onClick={() => void deleteTerm(term)} className="portal-button-secondary text-destructive" title="Only works if this term has no members, claims, or dues payments yet">{saving === `delete-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete</button><button disabled={saving === `activate-${term.id}`} onClick={() => void activateTerm(term)} className="portal-button">{saving === `activate-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Activate term</button></div></div>)}</div>
+        <div className="space-y-3">{upcomingTerms.length === 0 ? <p className="text-sm text-muted-foreground">Save an upcoming term first.</p> : upcomingTerms.map((term) => <div key={term.id} className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold">{term.name}</p><p className="mt-1 text-sm text-muted-foreground">{new Date(term.starts_on).toLocaleDateString()} – {new Date(term.ends_on).toLocaleDateString()} · point rules {term.points_rules_status}</p></div><div className="flex gap-2"><button onClick={() => startEditingTerm(term)} className="portal-button-secondary"><Pencil className="h-4 w-4" /> Edit details</button><button disabled={saving === `delete-${term.id}`} onClick={() => void deleteTerm(term)} className="portal-button-secondary text-destructive" title="Only works if this term has no members, claims, or dues payments yet">{saving === `delete-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete</button><button disabled={saving === `activate-${term.id}`} onClick={() => void activateTerm(term)} className="portal-button">{saving === `activate-${term.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />} Activate term</button></div></div>)}</div>
       </section>
 
       <section className="rounded-xl border border-border bg-[#221f1c] p-6 text-white"><div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 h-5 w-5 text-orange-300" /><div><h2 className="font-semibold">Rollover safety rules</h2><p className="mt-2 max-w-4xl text-sm leading-6 text-stone-300">Never delete auth users or profiles. Archive semester content, create a new membership row, keep dues coverage linked to every paid term, and let the canonical ledger scope points by term. Every activation writes an audit record for the next technical director.</p></div></div></section>
