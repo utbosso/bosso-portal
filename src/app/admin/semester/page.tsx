@@ -228,6 +228,10 @@ export default function SemesterSetupPage() {
   const currentTerm = data.terms.find((term) => term.status === 'current')
   const upcomingTerms = data.terms.filter((term) => ['upcoming', 'draft'].includes(term.status))
   const currentMemberships = data.memberships.filter((membership) => membership.term_id === currentTerm?.id)
+  const pastTerm = data.terms
+    .filter((term) => term.status === 'archived')
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())[0]
+  const pastMemberships = data.memberships.filter((membership) => membership.term_id === pastTerm?.id)
   const currentGroups = data.groups.filter((group) => group.term_id === currentTerm?.id)
   const editableTerms = data.terms.filter((term) => ['current', 'upcoming', 'draft'].includes(term.status))
   const selectedRuleTerm = editableTerms.find((term) => term.id === ruleTermId)
@@ -627,6 +631,15 @@ export default function SemesterSetupPage() {
           )
         )}
       </section>
+
+      {pastTerm && (
+        <section className="portal-panel">
+          <div className="portal-panel-header"><div><span className="portal-eyebrow">Reference only</span><h2>Past semester: {pastTerm.name}</h2><p>Read-only record of dues and approval status from the most recently archived term. No actions can be taken here.</p></div><Users className="h-5 w-5 text-muted-foreground" /></div>
+          {pastMemberships.length === 0 ? <p className="text-sm text-muted-foreground">No membership records for this term.</p> : (
+            <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead><tr className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground"><th className="pb-3 font-medium">Member</th><th className="pb-3 font-medium">Position</th><th className="pb-3 font-medium">Dues</th><th className="pb-3 font-medium">Semester access</th></tr></thead><tbody className="divide-y divide-border">{pastMemberships.map((membership) => { const member = profilesById[membership.user_id]; return <tr key={membership.id}><td className="py-4"><p className="font-medium">{member?.full_name || 'Unknown member'}</p><p className="mt-1 text-xs text-muted-foreground">{member?.email}</p></td><td className="py-4 capitalize">{membership.position_role.replaceAll('_', ' ')}</td><td className="py-4 capitalize">{membership.dues_status}{(() => { const info = duesPaymentInfoByUserAndTerm.get(`${membership.term_id}:${membership.user_id}`); if (!info) return null; return <>{info.source === 'stripe' && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">Stripe</span>}<span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">{info.planLength === 'annual' ? 'Full year' : 'Semester'}</span></> })()}</td><td className="py-4">{semesterAccessLabel(membership)}</td></tr> })}</tbody></table></div>
+          )}
+        </section>
+      )}
 
       <section className="portal-panel">
         <div className="portal-panel-header"><div><span className="portal-eyebrow">Step 3</span><h2>Build semester groups</h2><p>Create reusable teams such as a PM and their analysts. Only approved members from the current semester can be selected.</p></div><Users className="h-5 w-5 text-muted-foreground" /></div>
